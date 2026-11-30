@@ -146,7 +146,7 @@ setuptools==84.2.1
     # via pyinstaller
 six==1.17.0
     # via pystray
-sse-starlette==3.7.0
+sse-starlette==3.7.1
     # via mcp
 starlette==1.10.0
     # via

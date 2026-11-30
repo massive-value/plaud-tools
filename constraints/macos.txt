@@ -128,7 +128,7 @@ ruff==0.17.6
     # via plaud-tools (pyproject.toml)
 setuptools==84.2.1
     # via pyinstaller
-sse-starlette==3.7.0
+sse-starlette==3.7.1
     # via mcp
 starlette==1.10.0
     # via
