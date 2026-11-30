@@ -28,7 +28,7 @@ colorama==0.4.6
     #   pytest
 comtypes==1.5.0
     # via plaud-tools (pyproject.toml)
-coverage==7.17.3
+coverage==7.17.5
     # via pytest-cov
 cryptography==50.0.2
     # via pyjwt
