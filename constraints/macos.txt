@@ -76,7 +76,7 @@ mypy-extensions==1.2.0
     #   mypy
 opentelemetry-api==1.45.2
     # via mcp
-packaging==26.3
+packaging==26.4
     # via
     #   build
     #   pyinstaller
