@@ -154,7 +154,7 @@ starlette==1.10.0
     #   sse-starlette
 sv-ttk==2.6.1
     # via plaud-tools (pyproject.toml)
-tomlkit==0.15.2
+tomlkit==0.15.3
     # via plaud-tools (pyproject.toml)
 truststore==0.10.5
     # via
