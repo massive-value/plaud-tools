@@ -15,12 +15,12 @@ from ..setup import APP_NAME, _set_app_icon, _widget_alive
 
 # A wrong email or password comes back as HTTP 200 with Plaud status -2
 # ("wrong account or password", verified live 2026-09-24); older notes said a
-# bare HTTP 401, so both are treated as "the credentials did not work". A
+# bare HTTP 401, so both are treated as "the credentials did not work".
 # Google-SSO accounts have no password and cannot add one after sign-up. The
-# Desktop session path works for those accounts without a password.
+# Web and Desktop session paths work for those accounts without a password.
 _GOOGLE_SSO_HINT = (
-    "If you signed up with Google, sign in to Plaud Desktop, then run "
-    "'plaud-tools session desktop' in PowerShell to use its session."
+    "If you signed up with Google, run 'plaud-tools session web' with Plaud Web "
+    "cookies, or sign in to Plaud Desktop and run 'plaud-tools session desktop'."
 )
 
 

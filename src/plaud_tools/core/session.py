@@ -278,9 +278,15 @@ class SessionStore:
         return appdata.data_dir() / "web-session.dat"
 
     @property
+    def web_mode_path(self) -> Path | None:
+        if self.web_session_path is None:
+            return None
+        return appdata.data_dir() / "web-mode"
+
+    @property
     def web_session_enabled(self) -> bool:
-        path = self.web_session_path
-        return path is not None and path.exists() and not os.getenv("PLAUD_ACCESS_TOKEN")
+        mode_path = self.web_mode_path
+        return mode_path is not None and mode_path.exists() and not os.getenv("PLAUD_ACCESS_TOKEN")
 
     def import_web_cookies(self, ut: str, urt: str, region: str = "us") -> PlaudSession:
         """Save an independently renewable Web session from local cookie input."""
@@ -292,6 +298,9 @@ class SessionStore:
         from .web_session import WebSessionStore
 
         session = WebSessionStore(path).import_cookies(ut, urt, region)
+        mode_path = self.web_mode_path
+        assert mode_path is not None
+        mode_path.touch()
         self._disable_desktop()
         return session
 
@@ -434,9 +443,12 @@ class SessionStore:
         self._disable_web()
 
     def _disable_web(self) -> None:
-        path = self.web_session_path
-        if path is not None:
-            path.unlink(missing_ok=True)
+        mode_path = self.web_mode_path
+        if mode_path is not None:
+            mode_path.unlink(missing_ok=True)
+        session_path = self.web_session_path
+        if session_path is not None:
+            session_path.unlink(missing_ok=True)
 
     def _load_keyring_module(self) -> Any:
         """Import the keyring module lazily; returns the module or None on ImportError."""
@@ -801,9 +813,10 @@ class SessionManager:
         implementation or an env-var-only store).
         """
         store = self.store
-        web_path: Path | None = getattr(store, "web_session_path", None)
-        if web_path is not None and web_path.exists():
-            return web_path
+        if getattr(store, "web_session_enabled", False):
+            web_path: Path | None = getattr(store, "web_session_path", None)
+            if web_path is not None:
+                return web_path
         desktop_path: Path | None = getattr(store, "desktop_session_path", None)
         if desktop_path is not None:
             return desktop_path

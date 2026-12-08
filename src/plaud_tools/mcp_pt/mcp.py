@@ -136,8 +136,9 @@ def _emit_session_expired(reason: str, manager: SessionManager | None = None) ->
 # message tells the assistant what to relay to the human so they can
 # self-serve the fix instead of getting stuck on an opaque failure.
 _SESSION_EXPIRED_HINT = (
-    "Tell the user to open the PlaudTools tray and sign in, or open Plaud Desktop "
-    "for a Desktop session, then retry."
+    "Tell the user to sign in through the PlaudTools tray for a password session, "
+    "run 'plaud-tools session web' for a Web session, or open Plaud Desktop for "
+    "a Desktop session, then retry."
 )
 
 

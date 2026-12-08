@@ -257,12 +257,13 @@ class TestLoginRunsOffTkThread:
 class TestGoogleSsoHint:
     """Plaud's login endpoint returns a bare 401 for Google-SSO accounts (no
     password set), indistinguishable on the wire from a wrong-password 401.
-    The hint must offer Desktop session reuse rather than password reset."""
+    The hint must offer Web import or Desktop reuse rather than password reset."""
 
     def test_hint_appended_when_message_mentions_401(self):
         message = login_mod._error_message_with_hints(PlaudApiError("Login request failed: HTTP 401"))
         assert "HTTP 401" in message
         assert "Plaud Desktop" in message
+        assert "plaud-tools session web" in message
         assert "plaud-tools session desktop" in message
         assert "Forgot password" not in message
 

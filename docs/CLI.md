@@ -19,7 +19,7 @@ script *why* it failed without having to match on the message:
 |---|---|---|
 | `0` | Success | — |
 | `1` | Invalid arguments, recording not found, or an unclassified error | Fail; the message is on stderr |
-| `2` | Authentication failed — no session, expired session, or HTTP 401 | For password sessions, run `plaud-tools refresh`; for Desktop sessions, open Plaud Desktop |
+| `2` | Authentication failed — no session, expired session, or HTTP 401 | For password sessions, run `plaud-tools refresh`; for Web sessions, run `plaud-tools session web`; for Desktop sessions, open Plaud Desktop |
 | `3` | Transient network or server error (connection failure, 429, 5xx) | Retry with backoff |
 | `4` | Timed out waiting on a job that is **still running** on Plaud's side | Poll with `status <id>` rather than re-running the command |
 
@@ -52,7 +52,7 @@ Accounts created with Google cannot add email/password sign-in later, according 
 
 ### `session web` (Windows)
 
-Create a separate Chrome profile, then sign in to [Plaud Web](https://web.plaud.ai/) with Google in that profile. In Chrome DevTools, open **Application → Cookies** and find the `pld_ut` and `pld_urt` cookies for Plaud's domains. Run this command in a local terminal and paste each cookie value into its hidden prompt:
+Create a separate Chrome profile, then sign in to [Plaud Web](https://web.plaud.ai/) with Google in that profile. Open [Plaud's refresh URL](https://api.plaud.ai/auth/refresh-user-token) in the same profile, then in Chrome DevTools open **Application → Cookies → `https://api.plaud.ai`** and find the `pld_ut` and `pld_urt` cookies. (For regional accounts, the API cookie host may differ.) Run this command in a local terminal and paste each cookie **value** into its hidden prompt:
 
 ```powershell
 plaud-tools session web
@@ -68,7 +68,7 @@ plaud-tools session desktop
 
 Sign in to Plaud Desktop with Google (or another supported method) first. This command selects Desktop's current workspace session for the CLI, MCP server, and tray. PlaudTools reads Desktop's encrypted workspace token when needed; it does not use its refresh tokens, modify Desktop's files, or copy the token into PlaudTools' credential store. Desktop must stay signed in and run periodically to renew its workspace token. If Desktop signs out or its token expires, open Desktop and sign in again. `session clear` stops using Desktop without signing out of it.
 
-The `PLAUD_DESKTOP_SESSION=1` environment variable also selects this mode for one process without changing the saved mode. `PLAUD_ACCESS_TOKEN` takes precedence over both.
+The `PLAUD_DESKTOP_SESSION=1` environment variable also selects this mode for one process without changing the saved mode. An active Web session takes precedence over Desktop mode; `PLAUD_ACCESS_TOKEN` takes precedence over both.
 
 ### `refresh`
 
@@ -77,7 +77,7 @@ plaud-tools refresh
 plaud-tools refresh --email you@example.com --region us
 ```
 
-Re-authenticates a password session using the email/region already saved (no need to retype them) and prompts for the password. This is a full credential re-auth, just without retyping email/region. `--email` and `--region` override the stored values if given. For Desktop mode, open Plaud Desktop instead.
+Re-authenticates a password session using the email/region already saved (no need to retype them) and prompts for the password. This is a full credential re-auth, just without retyping email/region. `--email` and `--region` override the stored values if given. For Web mode, run `session web` with fresh cookies; for Desktop mode, open Plaud Desktop.
 
 **Avoid `--password` in scripts.** Passing `--password` on the command line exposes it via process listings (`ps`, Task Manager) and shell history. Omit the flag to be prompted securely instead. For scripting and CI, use the safer alternatives described below.
 
@@ -89,11 +89,14 @@ plaud-tools session show
 
 Prints the stored email, region, masked token, source, and days until expiry. Use this to debug session-loading issues. Pass `--show-token` to print the full token (handle with care).
 
+For Web sessions, `days_until_expiry` refers to the refresh token; the shorter-lived workspace token is renewed automatically.
+
 `source` is one of:
 
 | Source | Meaning |
 |---|---|
 | `env` | `PLAUD_ACCESS_TOKEN` (see below) — never persisted |
+| `web` | Independently renewable Plaud Web session in a Windows DPAPI-encrypted file |
 | `desktop` | Current Plaud Desktop workspace token (Windows only) |
 | `keyring` | OS credential store (Windows Credential Manager, macOS Keychain, ...) |
 | `legacy_keyring` | Found under the predecessor tool's keyring entry and migrated on the spot |
@@ -115,7 +118,7 @@ Write a session entry without going through `login`. Useful for CI or for transf
 plaud-tools session clear
 ```
 
-Removes the stored session from the keyring, the DPAPI shadow file, and the plaintext file store, and stops using Desktop mode. It does not sign out of Plaud Desktop.
+Removes the stored session from the keyring, the DPAPI shadow file, the Web session file, and the plaintext file store, and stops using Web and Desktop modes. It does not sign out of Plaud Web or Plaud Desktop.
 
 ### Environment variable injection
 

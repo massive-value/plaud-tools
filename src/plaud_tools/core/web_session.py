@@ -11,11 +11,13 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from errno import EACCES
 from http.cookies import SimpleCookie
 from pathlib import Path
-from time import time
+from time import monotonic, sleep, time
 from urllib.parse import quote
 
 from .errors import PlaudApiError, PlaudSessionExpiredError
@@ -77,15 +79,23 @@ class WebSessionStore:
         self.transport = transport or UrllibTransport()
 
     @contextmanager
-    def _locked(self):  # type: ignore[no-untyped-def]
+    def _locked(self) -> Iterator[None]:
         """Serialize refresh across CLI and MCP processes before rotating URT."""
         import msvcrt
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock_path = self.path.with_suffix(".lock")
         with lock_path.open("a+b") as handle:
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            deadline = monotonic() + 70
+            while True:
+                try:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno != EACCES or monotonic() >= deadline:
+                        raise
+                    sleep(0.2)
             try:
                 yield
             finally:
@@ -129,7 +139,10 @@ class WebSessionStore:
             headers["Content-Type"] = "application/json"
         for attempt in range(2):
             response = self.transport.request(method, f"{base_url(region)}{path}", headers, body)
-            payload = response.json()
+            try:
+                payload = response.json()
+            except (ValueError, UnicodeError) as exc:
+                raise PlaudApiError("Plaud Web returned an invalid JSON response.") from exc
             if not isinstance(payload, dict):
                 raise PlaudApiError("Plaud Web returned an invalid response.")
             if payload.get("status") == -302 and attempt == 0:
@@ -180,6 +193,8 @@ class WebSessionStore:
 
     def import_cookies(self, ut: str, urt: str, region: str = "us") -> PlaudSession:
         """Import tokens supplied via a hidden local prompt, then verify them."""
+        ut = ut.strip()
+        urt = urt.strip()
         if not _subject(ut) or _subject(ut) != _subject(urt):
             raise PlaudApiError("Plaud Web cookies belong to different accounts or are invalid.")
         if _expiry(urt) <= int(time()):

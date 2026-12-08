@@ -1480,8 +1480,9 @@ def _reconfigure_stdout_utf8() -> None:
 # alias); this file previously drifted to the nonexistent "plaud" in one spot
 # (the old `refresh` error message, fixed alongside this).
 _SESSION_EXPIRED_REMEDY = (
-    "Run 'plaud-tools refresh' or open the PlaudTools tray to sign in again. "
-    "For Desktop sessions, open Plaud Desktop to renew the session."
+    "For password sessions, run 'plaud-tools refresh' or open the PlaudTools tray. "
+    "For Web sessions, run "
+    "'plaud-tools session web' with fresh cookies. For Desktop sessions, open Plaud Desktop."
 )
 
 

@@ -204,7 +204,7 @@ The client also auto-detects region by following Plaud's `-302` redirect, so an 
 
 ## Google Sign-In users
 
-The CLI `login` command requires a Plaud password. [Plaud does not allow accounts created with Google to add a password afterward](https://support.plaud.ai/hc/en-us/articles/63429904519065-Sign-in-methods-for-v4-0-x-or-later), so password reset is not a solution. On Windows, sign in to Plaud Desktop with Google and run `plaud-tools session desktop`. Keep Desktop running so it can renew its workspace token. If PlaudTools reports an expired or revoked session, open Desktop and confirm that it is still signed in, then retry.
+The CLI `login` command requires a Plaud password. [Plaud does not allow accounts created with Google to add a password afterward](https://support.plaud.ai/hc/en-us/articles/63429904519065-Sign-in-methods-for-v4-0-x-or-later), so password reset is not a solution. On Windows, use `plaud-tools session web` with a separate Plaud Web browser profile (see [CLI instructions](CLI.md#session-web-windows)), or sign in to Plaud Desktop with Google and run `plaud-tools session desktop`. Web mode renews its own session; Desktop mode needs Desktop to remain signed in and renew its workspace token.
 
 ---
 
