@@ -91,6 +91,12 @@ class TrayApp(_BackgroundMixin):
     def _tray_state(self) -> str:
         if self._session is None:
             return "signed-out"
+        if self._store.desktop_session_enabled is True or self._store.web_session_enabled is True:
+            try:
+                self._manager.require()
+            except PlaudSessionExpiredError:
+                return "expired"
+            return "signed-in"
         days = self._manager.days_until_expiry()
         if days is None or days == 0:
             return "expired"
@@ -132,7 +138,13 @@ class TrayApp(_BackgroundMixin):
             items.append(pystray.Menu.SEPARATOR)
 
         if self._session:
-            items.append(pystray.MenuItem(f"Signed in as {self._session.email}", None, enabled=False))
+            if self._store.web_session_enabled is True:
+                session_label = "Connected via Plaud Web"
+            elif self._store.desktop_session_enabled:
+                session_label = "Connected via Plaud Desktop"
+            else:
+                session_label = f"Signed in as {self._session.email}"
+            items.append(pystray.MenuItem(session_label, None, enabled=False))
             items.append(pystray.Menu.SEPARATOR)
             items.append(pystray.MenuItem("Test connection", self._open_test_connection))
             items.append(pystray.MenuItem("Manage AI clients…", self._open_wizard))
@@ -254,6 +266,18 @@ class TrayApp(_BackgroundMixin):
         # "valid" while MCP was already refusing the same token).
         if self._session is None:
             return "Not signed in."
+        if self._store.web_session_enabled is True:
+            try:
+                self._manager.require()
+            except PlaudSessionExpiredError:
+                return "Plaud Web session unavailable — import fresh cookies."
+            return "Connected via Plaud Web."
+        if self._store.desktop_session_enabled:
+            try:
+                self._manager.require()
+            except PlaudSessionExpiredError:
+                return "Plaud Desktop session unavailable — open Plaud Desktop."
+            return "Connected via Plaud Desktop."
         days = self._manager.days_until_expiry()
         if days is None:
             return f"Signed in as {self._session.email}."

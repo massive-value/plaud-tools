@@ -25,6 +25,7 @@ from plaud_tools.tray.app import TrayApp
 
 def _make_app(days: int | None, signed_in: bool = True) -> TrayApp:
     app = TrayApp.__new__(TrayApp)
+    app._store = MagicMock(desktop_session_enabled=False)
     app._manager = MagicMock()
     app._manager.days_until_expiry.return_value = days
     app._session = MagicMock(email="test@example.com") if signed_in else None
@@ -87,3 +88,12 @@ class TestSessionLabelTruth:
         app = _make_app(days=None)
         label = app._session_label()
         assert "Signed in as test@example.com." == label
+
+
+def test_desktop_session_does_not_show_password_expiry_warning() -> None:
+    app = _make_app(days=0)
+    app._store.desktop_session_enabled = True
+    app._manager.require.return_value = app._session
+
+    assert app._tray_state() == "signed-in"
+    assert app._session_label() == "Connected via Plaud Desktop."

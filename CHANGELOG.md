@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Windows users with Google accounts can import Plaud Web user and refresh
+  cookies through `plaud-tools session web`. PlaudTools stores them with DPAPI
+  and renews its own workspace session without Plaud Desktop.
+- Windows users signed in through Google can run `plaud-tools session desktop`
+  to reuse Plaud Desktop's current workspace session. PlaudTools reads the
+  token without consuming Desktop's refresh tokens and reloads it when
+  Desktop updates its session.
+
+### Fixed
+
+- Replaced the incorrect Google sign-in password-reset guidance with Web and Desktop session paths.
+
 ## [0.14.3] - 2026-11-19
 
 ### Fixed

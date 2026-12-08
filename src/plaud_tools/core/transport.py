@@ -3,7 +3,7 @@ from __future__ import annotations
 import gzip
 import http.client
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -22,6 +22,7 @@ class HttpResponse:
     status_code: int
     body: bytes
     headers: dict[str, str]
+    set_cookies: list[str] = field(default_factory=list)
 
     def _decoded_body(self) -> bytes:
         encoding = self.headers.get("content-encoding", "").lower()
@@ -78,6 +79,7 @@ class UrllibTransport:
                     status_code=res.getcode(),
                     body=res.read(),
                     headers={k.lower(): v for k, v in res.headers.items()},
+                    set_cookies=res.headers.get_all("Set-Cookie", []),
                 )
         except HTTPError as exc:
             raise PlaudApiError.from_http_error(exc) from exc

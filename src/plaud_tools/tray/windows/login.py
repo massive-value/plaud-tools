@@ -15,15 +15,12 @@ from ..setup import APP_NAME, _set_app_icon, _widget_alive
 
 # A wrong email or password comes back as HTTP 200 with Plaud status -2
 # ("wrong account or password", verified live 2026-09-24); older notes said a
-# bare HTTP 401, so both are treated as "the credentials did not work". A
-# Google-SSO account has no password at all, so it fails the same way, and the
-# stuck user has nowhere in the product to learn that "Forgot password" on
-# web.plaud.ai is the fix (§6.2). Showing the hint on every failed sign-in is
-# a false positive for genuine typos, but a much better default than silence.
+# bare HTTP 401, so both are treated as "the credentials did not work".
+# Google-SSO accounts have no password and cannot add one after sign-up. The
+# Web and Desktop session paths work for those accounts without a password.
 _GOOGLE_SSO_HINT = (
-    'If you signed up for Plaud with Google, use "Forgot password" on '
-    "web.plaud.ai to set a password first — PlaudTools sign-in requires a "
-    "password, not Google sign-in."
+    "If you signed up with Google, run 'plaud-tools session web' with Plaud Web "
+    "cookies, or sign in to Plaud Desktop and run 'plaud-tools session desktop'."
 )
 
 

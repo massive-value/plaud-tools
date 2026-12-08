@@ -444,6 +444,11 @@ def build_parser() -> argparse.ArgumentParser:
     session_set.add_argument("--region", choices=["us", "eu"], default="us")
     session_set.add_argument("--email")
 
+    session_sub.add_parser("desktop", help="Use the current Plaud Desktop session (Windows only).")
+    web_cmd = session_sub.add_parser(
+        "web", help="Import Plaud Web user and refresh cookies from secure local prompts (Windows only)."
+    )
+    web_cmd.add_argument("--region", default="us", help="Starting Plaud API region (default: us).")
     session_sub.add_parser("clear")
 
     sub.add_parser("update", help="Upgrade plaud-tools via pip (pip users only).")
@@ -581,12 +586,25 @@ def _session_storage_path(store: SessionStore, source: str) -> str | None:
     """
     if source == "file":
         return str(store.file_store.path)
+    if source == "web" and store.web_session_path is not None:
+        return str(store.web_session_path)
+    if source == "desktop" and store.desktop_session_path is not None:
+        return str(store.desktop_session_path)
     if source == "dpapi_file" and store.dpapi_path is not None:
         return str(store.dpapi_path)
     return None
 
 
 def _handle_session(args: argparse.Namespace, store: SessionStore) -> str:
+    if args.session_command == "web":
+        ut = getpass.getpass("Plaud Web pld_ut cookie: ")
+        urt = getpass.getpass("Plaud Web pld_urt cookie: ")
+        session = store.import_web_cookies(ut, urt, args.region)
+        return json.dumps({"ok": True, "source": "web", "region": session.region}, indent=2)
+    if args.session_command == "desktop":
+        store.enable_desktop()
+        session = SessionManager(store).require()
+        return json.dumps({"ok": True, "source": "desktop", "region": session.region}, indent=2)
     if args.session_command == "set":
         store.save(PlaudSession(access_token=args.token, region=args.region, email=args.email))
         # store.save() tries the keyring first, then a DPAPI shadow file, and
@@ -611,7 +629,9 @@ def _handle_session(args: argparse.Namespace, store: SessionStore) -> str:
 
     session2, source = store.load_with_source()
     if session2 is None:
-        return json.dumps({"session": None, "path": str(store.file_store.path), "source": source}, indent=2)
+        return json.dumps(
+            {"session": None, "path": _session_storage_path(store, source), "source": source}, indent=2
+        )
     manager = SessionManager(store)
     try:
         manager.require()
@@ -621,7 +641,7 @@ def _handle_session(args: argparse.Namespace, store: SessionStore) -> str:
     days = manager.days_until_expiry()
     return json.dumps(
         {
-            "path": str(store.file_store.path),
+            "path": _session_storage_path(store, source),
             "source": source,
             "region": session2.region,
             "email": session2.email,
@@ -1459,7 +1479,11 @@ def _reconfigure_stdout_utf8() -> None:
 # — it is the actual [project.scripts] entry point (alongside the "pt" short
 # alias); this file previously drifted to the nonexistent "plaud" in one spot
 # (the old `refresh` error message, fixed alongside this).
-_SESSION_EXPIRED_REMEDY = "Run 'plaud-tools refresh' or open the PlaudTools tray to sign in again."
+_SESSION_EXPIRED_REMEDY = (
+    "For password sessions, run 'plaud-tools refresh' or open the PlaudTools tray. "
+    "For Web sessions, run "
+    "'plaud-tools session web' with fresh cookies. For Desktop sessions, open Plaud Desktop."
+)
 
 
 def _with_session_expired_remedy(message: str) -> str:
