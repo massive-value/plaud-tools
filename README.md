@@ -23,7 +23,12 @@ This downloads PlaudTools from GitHub to your user folder. No admin rights are n
 
 **3. Sign in.** When the install finishes, a Windows notification appears saying *"PlaudTools is now running in your system tray — click the icon to sign in."* Click the PlaudTools icon in your taskbar (bottom-right, next to the clock — you may need to click the up-arrow `^` to find it). A sign-in window opens. Enter your Plaud email and password.
 
-> **Signed up for Plaud with Google?** You don't have a Plaud password yet. Visit [web.plaud.ai](https://web.plaud.ai), click "Forgot password," and Plaud will email you a reset link — even though you've never set a password before. Use that new password here.
+> **Signed up with Google?** Plaud does not allow adding a password to
+> [Google-created accounts](https://support.plaud.ai/hc/en-us/articles/63429904519065-Sign-in-methods-for-v4-0-x-or-later).
+> Sign in to [Plaud Desktop](https://support.plaud.ai/hc/en-us/articles/53792840501657-Log-in),
+> open a new PowerShell window, then run `plaud-tools session desktop`. PlaudTools reads
+> Desktop's current workspace token without changing its sign-in. Keep Desktop
+> running so it can renew its token. Then continue with step 4.
 
 **4. Connect the apps you use.** After sign-in, the PlaudTools window opens. Click **Configure AI Agents…**, then click **Connect** next to each AI app you have installed (Claude Desktop, Claude Code, or Codex). Apps you don't have installed are shown as **Not installed** and can't be connected.
 

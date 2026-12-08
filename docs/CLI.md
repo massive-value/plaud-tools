@@ -19,7 +19,7 @@ script *why* it failed without having to match on the message:
 |---|---|---|
 | `0` | Success | — |
 | `1` | Invalid arguments, recording not found, or an unclassified error | Fail; the message is on stderr |
-| `2` | Authentication failed — no session, expired session, or HTTP 401 | Run `plaud-tools refresh`, or sign in via the tray |
+| `2` | Authentication failed — no session, expired session, or HTTP 401 | For password sessions, run `plaud-tools refresh`; for Desktop sessions, open Plaud Desktop |
 | `3` | Transient network or server error (connection failure, 429, 5xx) | Retry with backoff |
 | `4` | Timed out waiting on a job that is **still running** on Plaud's side | Poll with `status <id>` rather than re-running the command |
 
@@ -48,7 +48,17 @@ plaud-tools login --email you@example.com --region us
 
 Prompts for your Plaud password and stores the resulting access token in your OS keyring. On Windows, a DPAPI-encrypted shadow copy is also written to `%LOCALAPPDATA%\PlaudTools\session.dat` so the token can still be read if the Credential Manager is having a bad day; a plaintext file at `%LOCALAPPDATA%\PlaudTools\session.json` (macOS/Linux: your platform's per-user data directory) is the last-resort fallback, used only when both the keyring and DPAPI are unavailable. `--region` is `us` or `eu`; if you pick the wrong one, the client auto-detects and switches on the first API call.
 
-If you signed up for Plaud with Google, use "Forgot password" on [web.plaud.ai](https://web.plaud.ai) first to set a password — `plaud-tools login` is password-based.
+Accounts created with Google cannot add email/password sign-in later, according to [Plaud's current sign-in rules](https://support.plaud.ai/hc/en-us/articles/63429904519065-Sign-in-methods-for-v4-0-x-or-later). Use `session desktop` on Windows instead.
+
+### `session desktop` (Windows)
+
+```powershell
+plaud-tools session desktop
+```
+
+Sign in to Plaud Desktop with Google (or another supported method) first. This command selects Desktop's current workspace session for the CLI, MCP server, and tray. PlaudTools reads Desktop's encrypted workspace token when needed; it does not use its refresh tokens, modify Desktop's files, or copy the token into PlaudTools' credential store. Desktop must stay signed in and run periodically to renew its workspace token. If Desktop signs out or its token expires, open Desktop and sign in again. `session clear` stops using Desktop without signing out of it.
+
+The `PLAUD_DESKTOP_SESSION=1` environment variable also selects this mode for one process without changing the saved mode. `PLAUD_ACCESS_TOKEN` takes precedence over both.
 
 ### `refresh`
 
@@ -57,7 +67,7 @@ plaud-tools refresh
 plaud-tools refresh --email you@example.com --region us
 ```
 
-Re-authenticates using the email/region already saved in the stored session (no need to retype them) and prompts for the password. This is the designated way to unbrick an expired or soon-to-expire session — Plaud has no refresh-token grant, so it's still a full credential re-auth under the hood, just without retyping email/region. `--email` and `--region` override the stored values if given.
+Re-authenticates a password session using the email/region already saved (no need to retype them) and prompts for the password. This is a full credential re-auth, just without retyping email/region. `--email` and `--region` override the stored values if given. For Desktop mode, open Plaud Desktop instead.
 
 **Avoid `--password` in scripts.** Passing `--password` on the command line exposes it via process listings (`ps`, Task Manager) and shell history. Omit the flag to be prompted securely instead. For scripting and CI, use the safer alternatives described below.
 
@@ -74,6 +84,7 @@ Prints the stored email, region, masked token, source, and days until expiry. Us
 | Source | Meaning |
 |---|---|
 | `env` | `PLAUD_ACCESS_TOKEN` (see below) — never persisted |
+| `desktop` | Current Plaud Desktop workspace token (Windows only) |
 | `keyring` | OS credential store (Windows Credential Manager, macOS Keychain, ...) |
 | `legacy_keyring` | Found under the predecessor tool's keyring entry and migrated on the spot |
 | `dpapi_file` | Windows DPAPI-encrypted shadow file, used when the keyring read failed |
@@ -94,7 +105,7 @@ Write a session entry without going through `login`. Useful for CI or for transf
 plaud-tools session clear
 ```
 
-Removes the stored session from the keyring, the DPAPI shadow file, and the plaintext file store — wherever it might be.
+Removes the stored session from the keyring, the DPAPI shadow file, and the plaintext file store, and stops using Desktop mode. It does not sign out of Plaud Desktop.
 
 ### Environment variable injection
 

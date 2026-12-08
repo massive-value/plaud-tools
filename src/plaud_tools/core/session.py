@@ -37,7 +37,7 @@ TRAY_EXPIRY_WARNING_DAYS = 5
 _SECONDS_PER_DAY = 86_400
 
 # Where SessionStore.load_with_source found (or failed to find) the session.
-SessionSource = Literal["env", "keyring", "legacy_keyring", "dpapi_file", "file", "missing"]
+SessionSource = Literal["env", "desktop", "keyring", "legacy_keyring", "dpapi_file", "file", "missing"]
 
 
 def _decode_jwt_segment(jwt: str, index: int) -> dict[str, Any] | None:
@@ -127,6 +127,7 @@ def _dpapi_unprotect(ciphertext: bytes) -> bytes:
 # to disable DPAPI."  Without this, tests cannot opt out of the auto-default
 # without also changing the service_name.
 _DPAPI_PATH_DEFAULT: object = object()
+_DESKTOP_MODE_PATH_DEFAULT: object = object()
 
 
 @dataclass(slots=True)
@@ -236,6 +237,7 @@ class SessionStore:
         service_name: str = "plaud-tools",
         account_name: str = "session",
         dpapi_path: str | Path | None | object = _DPAPI_PATH_DEFAULT,
+        desktop_mode_path: str | Path | None | object = _DESKTOP_MODE_PATH_DEFAULT,
     ) -> None:
         self.file_store = FileSessionStore(path)
         self.service_name = service_name
@@ -249,9 +251,63 @@ class SessionStore:
         if dpapi_path is _DPAPI_PATH_DEFAULT:
             dpapi_path = appdata.dpapi_shadow_path() if service_name == "plaud-tools" else None
         self.dpapi_path: Path | None = Path(dpapi_path) if dpapi_path else None  # type: ignore[arg-type]
+        if desktop_mode_path is _DESKTOP_MODE_PATH_DEFAULT:
+            desktop_mode_path = (
+                appdata.data_dir() / "desktop-mode"
+                if service_name == "plaud-tools" and path is None
+                else None
+            )
+        self.desktop_mode_path: Path | None = (
+            Path(desktop_mode_path) if isinstance(desktop_mode_path, str | Path) else None
+        )
         # Result of the most recent load, so diagnostics right after a failed
         # load can report it without paying the keyring retry budget again.
         self.last_loaded: tuple[PlaudSession | None, SessionSource] | None = None
+
+    @property
+    def desktop_session_enabled(self) -> bool:
+        selected = os.getenv("PLAUD_DESKTOP_SESSION") == "1" or (
+            self.desktop_mode_path is not None and self.desktop_mode_path.exists()
+        )
+        return selected and not os.getenv("PLAUD_ACCESS_TOKEN")
+
+    def enable_desktop(self) -> None:
+        """Use Plaud Desktop's current session after checking it is usable."""
+        if os.getenv("PLAUD_ACCESS_TOKEN"):
+            raise ValueError("Remove PLAUD_ACCESS_TOKEN before selecting a Desktop session.")
+        if self.desktop_mode_path is None:
+            raise PlaudSessionExpiredError("Desktop sign-in cannot be enabled for this session store.")
+        from .desktop_session import desktop_data_dir, load_desktop_session
+
+        try:
+            session = load_desktop_session(desktop_data_dir(), _dpapi_unprotect)
+        except (KeyError, OSError):
+            session = None
+        exp = _decode_jwt_segment(session.access_token, 1) if session else None
+        expires_at = exp.get("exp") if exp else None
+        if not isinstance(expires_at, int) or int(time()) + 15 * 60 >= expires_at:
+            raise PlaudSessionExpiredError("Open Plaud Desktop and sign in before enabling Desktop session.")
+        self.desktop_mode_path.parent.mkdir(parents=True, exist_ok=True)
+        self.desktop_mode_path.touch()
+
+    def _disable_desktop(self) -> None:
+        if self.desktop_mode_path is not None:
+            self.desktop_mode_path.unlink(missing_ok=True)
+
+    @property
+    def expiry_buffer_seconds(self) -> int:
+        return 15 * 60 if self.desktop_session_enabled else TOKEN_REFRESH_BUFFER_SECONDS
+
+    @property
+    def desktop_session_path(self) -> Path | None:
+        if not self.desktop_session_enabled:
+            return None
+        from .desktop_session import desktop_data_dir
+
+        try:
+            return desktop_data_dir() / "encryption.json"
+        except (KeyError, OSError):
+            return None
 
     def load(self) -> PlaudSession | None:
         session, _ = self.load_with_source()
@@ -272,6 +328,14 @@ class SessionStore:
                 ),
                 "env",
             )
+
+        if self.desktop_session_enabled:
+            from .desktop_session import desktop_data_dir, load_desktop_session
+
+            try:
+                return load_desktop_session(desktop_data_dir(), _dpapi_unprotect), "desktop"
+            except (KeyError, OSError):
+                return None, "desktop"
 
         session = self._load_from_keyring()
         if session is not None:
@@ -323,11 +387,13 @@ class SessionStore:
             # serving the previous, possibly expired, token).
             self._delete_keyring_entry()
         if keyring_ok or dpapi_ok:
+            self._disable_desktop()
             return
         # Last resort: plaintext JSON.  Only reached if BOTH the OS-protected
         # stores are unavailable (non-Windows without a working keyring, or a
         # Windows box where DPAPI is broken too).
         self.file_store.save(session)
+        self._disable_desktop()
 
     def _load_keyring_module(self) -> Any:
         """Import the keyring module lazily; returns the module or None on ImportError."""
@@ -652,6 +718,7 @@ class SessionStore:
 
     def clear(self) -> None:
         self._delete_keyring_entry()
+        self._disable_desktop()
         # Delegates to FileSessionStore.clear(), which also removes the
         # legacy pre-ADR-004 session file (#144) — not just self.path.
         self.file_store.clear()
@@ -690,6 +757,9 @@ class SessionManager:
         implementation or an env-var-only store).
         """
         store = self.store
+        desktop_path: Path | None = getattr(store, "desktop_session_path", None)
+        if desktop_path is not None:
+            return desktop_path
         # SessionStore exposes both dpapi_path and file_store.path.
         dpapi: Path | None = getattr(store, "dpapi_path", None)
         if dpapi is not None and dpapi.exists():
@@ -729,7 +799,8 @@ class SessionManager:
         Falls back to the mtime probe when available (zero-allocation, no
         keyring contact), then to a wall-clock TTL when no path can be probed.
         """
-        if expires_at is not None and int(time()) + TOKEN_REFRESH_BUFFER_SECONDS > expires_at:
+        buffer_seconds = getattr(self.store, "expiry_buffer_seconds", TOKEN_REFRESH_BUFFER_SECONDS)
+        if expires_at is not None and int(time()) + buffer_seconds > expires_at:
             return True
         path = self._probe_path()
         if path is not None:
@@ -766,7 +837,8 @@ class SessionManager:
         expires_at = self._decode_expiry(session.access_token)
         if expires_at is None:
             raise PlaudSessionExpiredError("Stored Plaud token is malformed.")
-        if int(time()) + TOKEN_REFRESH_BUFFER_SECONDS > expires_at:
+        buffer_seconds = getattr(self.store, "expiry_buffer_seconds", TOKEN_REFRESH_BUFFER_SECONDS)
+        if int(time()) + buffer_seconds > expires_at:
             raise PlaudSessionExpiredError("Plaud session expired or expiring soon.")
         # Safe under concurrent asyncio.to_thread handler calls: all threads
         # compute and assign the same validated session object (idempotent
@@ -791,7 +863,9 @@ class SessionManager:
         # A PLAUD_ACCESS_TOKEN session lives only in the environment.  Saving
         # it would overwrite the user's real stored login with the env token,
         # so keep the new region in memory only.
-        if session.access_token != os.getenv("PLAUD_ACCESS_TOKEN"):
+        if session.access_token != os.getenv("PLAUD_ACCESS_TOKEN") and not getattr(
+            self.store, "desktop_session_enabled", False
+        ):
             self.store.save(updated)
         self._cache = self._make_cache_entry(updated)
         return updated

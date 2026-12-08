@@ -257,27 +257,26 @@ class TestLoginRunsOffTkThread:
 class TestGoogleSsoHint:
     """Plaud's login endpoint returns a bare 401 for Google-SSO accounts (no
     password set), indistinguishable on the wire from a wrong-password 401.
-    Before this fix the login window showed only the raw "HTTP 401" with no
-    way for a stuck user to discover the fix (docs/TROUBLESHOOTING.md had the
-    guidance, but not where the user actually is)."""
+    The hint must offer Desktop session reuse rather than password reset."""
 
     def test_hint_appended_when_message_mentions_401(self):
         message = login_mod._error_message_with_hints(PlaudApiError("Login request failed: HTTP 401"))
         assert "HTTP 401" in message
-        assert "Forgot password" in message
-        assert "web.plaud.ai" in message
+        assert "Plaud Desktop" in message
+        assert "plaud-tools session desktop" in message
+        assert "Forgot password" not in message
 
     def test_hint_appended_for_plaud_wrong_credentials_status(self):
         """The real wrong-password reply is HTTP 200 + status -2, not a 401."""
         error = PlaudApiError("wrong account or password", plaud_code=-2)
         message = login_mod._error_message_with_hints(error)
         assert message.startswith("wrong account or password")
-        assert "Forgot password" in message
+        assert "Plaud Desktop" in message
 
     def test_hint_not_appended_for_other_errors(self):
         message = login_mod._error_message_with_hints(PlaudApiError("bad credentials"))
         assert message == "bad credentials"
-        assert "Forgot password" not in message
+        assert "Plaud Desktop" not in message
 
     def test_hint_not_appended_for_other_http_statuses(self):
         """A 500 (or any non-401 status) must not get the Google-SSO hint --
@@ -315,4 +314,4 @@ class TestGoogleSsoHint:
 
         (message,), _kwargs = error_var.set.call_args
         assert "HTTP 401" in message
-        assert "Forgot password" in message
+        assert "Plaud Desktop" in message
