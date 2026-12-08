@@ -445,6 +445,10 @@ def build_parser() -> argparse.ArgumentParser:
     session_set.add_argument("--email")
 
     session_sub.add_parser("desktop", help="Use the current Plaud Desktop session (Windows only).")
+    web_cmd = session_sub.add_parser(
+        "web", help="Import Plaud Web user and refresh cookies from secure local prompts (Windows only)."
+    )
+    web_cmd.add_argument("--region", default="us", help="Starting Plaud API region (default: us).")
     session_sub.add_parser("clear")
 
     sub.add_parser("update", help="Upgrade plaud-tools via pip (pip users only).")
@@ -582,6 +586,8 @@ def _session_storage_path(store: SessionStore, source: str) -> str | None:
     """
     if source == "file":
         return str(store.file_store.path)
+    if source == "web" and store.web_session_path is not None:
+        return str(store.web_session_path)
     if source == "desktop" and store.desktop_session_path is not None:
         return str(store.desktop_session_path)
     if source == "dpapi_file" and store.dpapi_path is not None:
@@ -590,6 +596,11 @@ def _session_storage_path(store: SessionStore, source: str) -> str | None:
 
 
 def _handle_session(args: argparse.Namespace, store: SessionStore) -> str:
+    if args.session_command == "web":
+        ut = getpass.getpass("Plaud Web pld_ut cookie: ")
+        urt = getpass.getpass("Plaud Web pld_urt cookie: ")
+        session = store.import_web_cookies(ut, urt, args.region)
+        return json.dumps({"ok": True, "source": "web", "region": session.region}, indent=2)
     if args.session_command == "desktop":
         store.enable_desktop()
         session = SessionManager(store).require()

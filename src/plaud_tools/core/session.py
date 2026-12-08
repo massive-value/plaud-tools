@@ -37,7 +37,7 @@ TRAY_EXPIRY_WARNING_DAYS = 5
 _SECONDS_PER_DAY = 86_400
 
 # Where SessionStore.load_with_source found (or failed to find) the session.
-SessionSource = Literal["env", "desktop", "keyring", "legacy_keyring", "dpapi_file", "file", "missing"]
+SessionSource = Literal["env", "web", "desktop", "keyring", "legacy_keyring", "dpapi_file", "file", "missing"]
 
 
 def _decode_jwt_segment(jwt: str, index: int) -> dict[str, Any] | None:
@@ -269,7 +269,31 @@ class SessionStore:
         selected = os.getenv("PLAUD_DESKTOP_SESSION") == "1" or (
             self.desktop_mode_path is not None and self.desktop_mode_path.exists()
         )
-        return selected and not os.getenv("PLAUD_ACCESS_TOKEN")
+        return selected and not self.web_session_enabled and not os.getenv("PLAUD_ACCESS_TOKEN")
+
+    @property
+    def web_session_path(self) -> Path | None:
+        if self.service_name != "plaud-tools" or self.desktop_mode_path is None:
+            return None
+        return appdata.data_dir() / "web-session.dat"
+
+    @property
+    def web_session_enabled(self) -> bool:
+        path = self.web_session_path
+        return path is not None and path.exists() and not os.getenv("PLAUD_ACCESS_TOKEN")
+
+    def import_web_cookies(self, ut: str, urt: str, region: str = "us") -> PlaudSession:
+        """Save an independently renewable Web session from local cookie input."""
+        if os.getenv("PLAUD_ACCESS_TOKEN"):
+            raise ValueError("Remove PLAUD_ACCESS_TOKEN before importing a Web session.")
+        path = self.web_session_path
+        if path is None:
+            raise PlaudSessionExpiredError("Plaud Web sign-in is unavailable for this store.")
+        from .web_session import WebSessionStore
+
+        session = WebSessionStore(path).import_cookies(ut, urt, region)
+        self._disable_desktop()
+        return session
 
     def enable_desktop(self) -> None:
         """Use Plaud Desktop's current session after checking it is usable."""
@@ -289,6 +313,7 @@ class SessionStore:
             raise PlaudSessionExpiredError("Open Plaud Desktop and sign in before enabling Desktop session.")
         self.desktop_mode_path.parent.mkdir(parents=True, exist_ok=True)
         self.desktop_mode_path.touch()
+        self._disable_web()
 
     def _disable_desktop(self) -> None:
         if self.desktop_mode_path is not None:
@@ -296,7 +321,11 @@ class SessionStore:
 
     @property
     def expiry_buffer_seconds(self) -> int:
-        return 15 * 60 if self.desktop_session_enabled else TOKEN_REFRESH_BUFFER_SECONDS
+        return (
+            15 * 60
+            if self.desktop_session_enabled or self.web_session_enabled
+            else TOKEN_REFRESH_BUFFER_SECONDS
+        )
 
     @property
     def desktop_session_path(self) -> Path | None:
@@ -328,6 +357,13 @@ class SessionStore:
                 ),
                 "env",
             )
+
+        if self.web_session_enabled:
+            from .web_session import WebSessionStore
+
+            path = self.web_session_path
+            assert path is not None
+            return WebSessionStore(path).load(), "web"
 
         if self.desktop_session_enabled:
             from .desktop_session import desktop_data_dir, load_desktop_session
@@ -388,12 +424,19 @@ class SessionStore:
             self._delete_keyring_entry()
         if keyring_ok or dpapi_ok:
             self._disable_desktop()
+            self._disable_web()
             return
         # Last resort: plaintext JSON.  Only reached if BOTH the OS-protected
         # stores are unavailable (non-Windows without a working keyring, or a
         # Windows box where DPAPI is broken too).
         self.file_store.save(session)
         self._disable_desktop()
+        self._disable_web()
+
+    def _disable_web(self) -> None:
+        path = self.web_session_path
+        if path is not None:
+            path.unlink(missing_ok=True)
 
     def _load_keyring_module(self) -> Any:
         """Import the keyring module lazily; returns the module or None on ImportError."""
@@ -719,6 +762,7 @@ class SessionStore:
     def clear(self) -> None:
         self._delete_keyring_entry()
         self._disable_desktop()
+        self._disable_web()
         # Delegates to FileSessionStore.clear(), which also removes the
         # legacy pre-ADR-004 session file (#144) — not just self.path.
         self.file_store.clear()
@@ -757,6 +801,9 @@ class SessionManager:
         implementation or an env-var-only store).
         """
         store = self.store
+        web_path: Path | None = getattr(store, "web_session_path", None)
+        if web_path is not None and web_path.exists():
+            return web_path
         desktop_path: Path | None = getattr(store, "desktop_session_path", None)
         if desktop_path is not None:
             return desktop_path
@@ -863,8 +910,10 @@ class SessionManager:
         # A PLAUD_ACCESS_TOKEN session lives only in the environment.  Saving
         # it would overwrite the user's real stored login with the env token,
         # so keep the new region in memory only.
-        if session.access_token != os.getenv("PLAUD_ACCESS_TOKEN") and not getattr(
-            self.store, "desktop_session_enabled", False
+        if (
+            session.access_token != os.getenv("PLAUD_ACCESS_TOKEN")
+            and not getattr(self.store, "desktop_session_enabled", False)
+            and not getattr(self.store, "web_session_enabled", False)
         ):
             self.store.save(updated)
         self._cache = self._make_cache_entry(updated)
@@ -872,6 +921,13 @@ class SessionManager:
 
     def days_until_expiry(self) -> int | None:
         """Return whole days until the stored token expires, or None if no session."""
+        if getattr(self.store, "web_session_enabled", False):
+            from .web_session import WebSessionStore
+
+            path = getattr(self.store, "web_session_path", None)
+            if path is not None:
+                exp = WebSessionStore(path).refresh_expiry()
+                return self._days_remaining(exp) if exp is not None else None
         session = self.store.load()
         if session is None:
             return None

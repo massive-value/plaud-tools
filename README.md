@@ -25,10 +25,11 @@ This downloads PlaudTools from GitHub to your user folder. No admin rights are n
 
 > **Signed up with Google?** Plaud does not allow adding a password to
 > [Google-created accounts](https://support.plaud.ai/hc/en-us/articles/63429904519065-Sign-in-methods-for-v4-0-x-or-later).
-> Sign in to [Plaud Desktop](https://support.plaud.ai/hc/en-us/articles/53792840501657-Log-in),
-> open a new PowerShell window, then run `plaud-tools session desktop`. PlaudTools reads
-> Desktop's current workspace token without changing its sign-in. Keep Desktop
-> running so it can renew its token. Then continue with step 4.
+> On Windows, `plaud-tools session web` can import your Plaud Web session
+> through hidden local prompts and renew it without Plaud Desktop. See
+> [the CLI instructions](docs/CLI.md#session-web-windows) for the cookie steps.
+> Alternatively, sign in to [Plaud Desktop](https://support.plaud.ai/hc/en-us/articles/53792840501657-Log-in)
+> and run `plaud-tools session desktop`. That mode depends on Desktop renewing its token.
 
 **4. Connect the apps you use.** After sign-in, the PlaudTools window opens. Click **Configure AI Agents…**, then click **Connect** next to each AI app you have installed (Claude Desktop, Claude Code, or Codex). Apps you don't have installed are shown as **Not installed** and can't be connected.
 

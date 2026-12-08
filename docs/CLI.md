@@ -48,7 +48,17 @@ plaud-tools login --email you@example.com --region us
 
 Prompts for your Plaud password and stores the resulting access token in your OS keyring. On Windows, a DPAPI-encrypted shadow copy is also written to `%LOCALAPPDATA%\PlaudTools\session.dat` so the token can still be read if the Credential Manager is having a bad day; a plaintext file at `%LOCALAPPDATA%\PlaudTools\session.json` (macOS/Linux: your platform's per-user data directory) is the last-resort fallback, used only when both the keyring and DPAPI are unavailable. `--region` is `us` or `eu`; if you pick the wrong one, the client auto-detects and switches on the first API call.
 
-Accounts created with Google cannot add email/password sign-in later, according to [Plaud's current sign-in rules](https://support.plaud.ai/hc/en-us/articles/63429904519065-Sign-in-methods-for-v4-0-x-or-later). Use `session desktop` on Windows instead.
+Accounts created with Google cannot add email/password sign-in later, according to [Plaud's current sign-in rules](https://support.plaud.ai/hc/en-us/articles/63429904519065-Sign-in-methods-for-v4-0-x-or-later). Use `session web` or `session desktop` on Windows.
+
+### `session web` (Windows)
+
+Create a separate Chrome profile, then sign in to [Plaud Web](https://web.plaud.ai/) with Google in that profile. In Chrome DevTools, open **Application → Cookies** and find the `pld_ut` and `pld_urt` cookies for Plaud's domains. Run this command in a local terminal and paste each cookie value into its hidden prompt:
+
+```powershell
+plaud-tools session web
+```
+
+Do not paste the cookies into chat, command arguments, or a repository file. Keep the separate Chrome profile closed after import so it does not refresh the same `pld_urt` independently. PlaudTools stores the imported pair in a DPAPI-encrypted file and renews its own user and workspace tokens. The Plaud Desktop app is not needed afterward. When the refresh token expires or Plaud revokes the session, repeat the import with a fresh Google sign-in. `session clear` removes PlaudTools' copy.
 
 ### `session desktop` (Windows)
 
